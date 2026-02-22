@@ -25,7 +25,7 @@ class Agent:
         self.learning_rate_a = hyperparameters['learning_rate_a'] # alpha
         self.discount_factor_g = hyperparameters['discount_factor_g'] # gamma
 
-        self.loss_fn = nn.MSELoss()
+        self.loss_fn = nn.SmoothL1Loss() #changed from MSELoss
         self.optimizer = None
 
         self.epsilon_history = []
@@ -37,20 +37,27 @@ class Agent:
     
 
     def optimize(self, batch, policy_dqn, target_dqn):
-        for state, action, reward, new_state, terminated in batch:
-            if terminated:
-                target = reward
-            else:
-                with torch.no_grad():
-                    target_q = reward + self.discount_factor_g * target_dqn(new_state).max()
-            
-            current_q = policy_dqn(state)[action]
+        states, actions, rewards, new_states, terminations = zip(*batch)
 
-            loss = self.loss_fn(current_q, target_q)
+        states = torch.tensor(np.array(states), dtype=torch.float32, device=device)
+        actions = torch.tensor(actions, dtype=torch.long, device=device)
+        rewards = torch.tensor(rewards, dtype=torch.float32, device=device)
+        new_states = torch.tensor(np.array(new_states), dtype=torch.float32, device=device)
+        terminations = torch.tensor(terminations, dtype=torch.float32, device=device)
 
-            self.optimizer.zero_grad()
-            loss.backward()
-            self.optimizer.step()
+
+        with torch.no_grad():
+            next_actions = policy_dqn(new_states).argmax(dim=1)
+            next_q = target_dqn(new_states).gather(1, next_actions.unsqueeze(1)).squeeze()
+            target_q = rewards + (1 - terminations) * self.discount_factor_g * next_q
+
+        current_q = policy_dqn(states).gather(dim=1, index=actions.unsqueeze(dim=1)).squeeze()
+
+        loss = self.loss_fn(current_q, target_q)
+
+        self.optimizer.zero_grad()
+        loss.backward()
+        self.optimizer.step()
 
 
     def run(self, train=True, render=True, episodes=100):
@@ -73,30 +80,36 @@ class Agent:
 
         for episode in range(episodes):
             state, _ = env.reset()
-            state = torch.tensor(state, dtype=torch.float, device=device)
 
             episode_reward = 0
 
-            if episode % 500 == 0 and episode > 0: #remove later
-                print(f"episode: {episode}")
+            if episode % 100 == 0 and episode > 0: #remove later
+                print(f"episodes completed: {int(episode/100)} hundred")
 
-            for _ in range(500):
+            for _ in range(1000):
                 if train and np.random.rand() < epsilon:
                     action = env.action_space.sample()
                 else:
                     with torch.no_grad():
-                        action = self.policy_network(state.unsqueeze(dim=0)).squeeze().argmax()
+                        #state_tensor = torch.tensor(state, dtype=torch.float32, device=device).unsqueeze(0)
+                        state_tensor = torch.from_numpy(state).float().to(device).unsqueeze(0)
+                        action = self.policy_network(state_tensor).argmax(dim=1).item()
 
-                new_state, reward, terminated, truncated, info = env.step(action.item())
+                new_state, reward, terminated, truncated, info = env.step(action)
 
                 episode_reward += reward
 
-                new_state = torch.tensor(new_state, dtype=torch.float, device=device)
-                reward = torch.tensor(reward, dtype=torch.float, device=device)
-
                 if train:
-                    replay_memory.append((state, action, reward, new_state, truncated or terminated))
+                    replay_memory.append((state, action, reward, new_state, terminated)) #deleted "or truncated" statement with terminated
                     step_counter += 1
+
+                    if replay_memory.len() > self.sample_batch_size * 10: #added *10
+                        sample_batch = replay_memory.sample(self.sample_batch_size)
+                        self.optimize(sample_batch, self.policy_network, target_network)
+
+                    if step_counter > self.network_sync_rate:
+                        target_network.load_state_dict(self.policy_network.state_dict())
+                        step_counter = 0
                 
                 state = new_state
 
@@ -107,19 +120,11 @@ class Agent:
                 epsilon = np.maximum(np.multiply(epsilon, self.epsilon_decay), self.epsilon_min)
                 self.epsilon_history.append(epsilon)
 
-                if replay_memory.len() > self.sample_batch_size: #changed to .len from len()
-                    sample_batch = replay_memory.sample(self.sample_batch_size)
-                    self.optimize(sample_batch, self.policy_network, target_network)
-
-                    if step_counter > self.network_sync_rate:
-                        target_network.load_state_dict(self.policy_network.state_dict())
-                        step_counter = 0
-
         env.close()
 
 
 if __name__ == "__main__":
     lunar = Agent('LunarLander1')
-    lunar.run(train=True, render=False, episodes=10000)
-    print(input('enter to continue'))
-    lunar.run(train=True, render=True, episodes=10)
+    lunar.run(train=True, render=False, episodes=1000)
+    print(input('enter to view trained model'))
+    lunar.run(train=False, render=True, episodes=50)
