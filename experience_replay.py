@@ -1,5 +1,6 @@
 from collections import deque
 import numpy as np
+import random
 
 class ReplayMemory():
     def __init__(self, max_deque_len=10000, seed=None):
@@ -12,7 +13,7 @@ class ReplayMemory():
         self.memory.append(transition)
 
     def sample(self, sample_size):
-        return np.random.sample(self.memory, sample_size)
+        return random.sample(self.memory, sample_size)
     
     def len(self):
         return len(self.memory)
