@@ -64,9 +64,10 @@ class Agent:
 
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"There is not save file at: {file_path}")
-        
-        save_dict = torch.load(file_path, map_location=device)
 
+        save_dict = torch.load(file_path, map_location=device, weights_only=False) #weights_only=False since the checkpoint is constructed here
+        self.optimizer = torch.optim.Adam(self.policy_network.parameters(), lr=self.learning_rate_a)
+        
         self.policy_network.load_state_dict(save_dict['policy_network'])
         self.optimizer.load_state_dict(save_dict['optimizer'])
         self.replay_memory = ReplayMemory(max_deque_len=self.replay_memory_size, buffer=save_dict['replay_memory_buffer'])
@@ -126,7 +127,7 @@ class Agent:
                 self.save()
 
             if print_progress and episode % 500 == 0 and episode > 0:
-                print(f"episodes completed: {int(episode/1000)} thousand")
+                print(f"episodes completed: {episode/1000} thousand")
 
             for _ in range(1000):
                 if train and np.random.rand() < epsilon:
