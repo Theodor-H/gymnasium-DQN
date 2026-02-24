@@ -5,8 +5,10 @@ import gymnasium as gym
 from dqn_network import DQN
 from experience_replay import ReplayMemory
 import yaml
+import os
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+save_path = "saved-agents"
 
 
 class Agent:
@@ -15,26 +17,60 @@ class Agent:
             hyperparameter_sets = yaml.safe_load(file)
             hyperparameters = hyperparameter_sets[hyperparameter_set]
         
-        self.gym_env = hyperparameters['env_id'] #enviroment to start
-        self.replay_memory_size = hyperparameters['replay_memory_size'] #replay memory deque size
-        self.sample_batch_size = hyperparameters['sample_batch_size'] #learning sample batch size
-        self.epsilon_init = hyperparameters['epsilon_init'] # initial epsilon value
-        self.epsilon_decay = hyperparameters['epsilon_decay'] # epsilon decay rate
-        self.epsilon_min = hyperparameters['epsilon_min'] # minimum epsilon
-        self.network_sync_rate = hyperparameters['network_sync_rate'] # steps until networks sync
-        self.learning_rate_a = hyperparameters['learning_rate_a'] # alpha
-        self.discount_factor_g = hyperparameters['discount_factor_g'] # gamma
+        self.gym_env = hyperparameters['env_id']                                # enviroment to start
+        self.replay_memory_size = hyperparameters['replay_memory_size']         # replay memory deque size
+        self.sample_batch_size = hyperparameters['sample_batch_size']           # learning sample batch size
+        self.epsilon_init = hyperparameters['epsilon_init']                     # initial epsilon value
+        self.epsilon_decay = hyperparameters['epsilon_decay']                   # epsilon decay rate
+        self.epsilon_min = hyperparameters['epsilon_min']                       # minimum epsilon
+        self.network_sync_rate = hyperparameters['network_sync_rate']           # steps until networks sync
+        self.learning_rate_a = hyperparameters['learning_rate_a']               # alpha
+        self.discount_factor_g = hyperparameters['discount_factor_g']           # gamma
+        self.save_episode_frequency = hyperparameters['save_episode_frequency'] # episodes between auto save
 
-        self.loss_fn = nn.SmoothL1Loss() #changed from MSELoss
+        self.hyperparameter_name = hyperparameter_set
+
+        self.loss_fn = nn.SmoothL1Loss()
         self.optimizer = None
 
         self.epsilon_history = []
+        self.replay_memory = None
 
         self.policy_network = DQN(
             state_dim=gym.make(self.gym_env).observation_space.shape[0], 
             action_dim=gym.make(self.gym_env).action_space.n
         ).to(device)
+
+
+    def save(self, save_name=None): #FIX
+        """saves under the hyperparameter_set name if no name is given"""
+        os.makedirs(save_path, exist_ok=True)
+        file_path = os.path.join(save_path, f"{save_name}.pt" if save_name is not None else f"{self.hyperparameter_name}.pt")
+
+        if self.optimizer is None: #check logic
+            raise ValueError("You must train the model before saving it.")
+
+        save_dict = {'policy_network': self.policy_network.state_dict(),
+                     'optimizer': self.optimizer.state_dict(),
+                     'replay_memory_buffer': self.replay_memory.buffer,
+                     'epsilon_history': self.epsilon_history}
+
+        torch.save(save_dict, file_path)
     
+    def load(self, save_name=None): #FIX
+        """loads the hyperparameter_set name if no name is given"""
+        file_path = os.path.join(save_path, f"{save_name}.pt" if save_name is not None else f"{self.hyperparameter_name}.pt")
+
+        if not os.path.exists(file_path):
+            raise FileNotFoundError(f"There is not save file at: {file_path}")
+        
+        save_dict = torch.load(file_path, map_location=device)
+
+        self.policy_network.load_state_dict(save_dict['policy_network'])
+        self.optimizer.load_state_dict(save_dict['optimizer'])
+        self.replay_memory = ReplayMemory(max_deque_len=self.replay_memory_size, buffer=save_dict['replay_memory_buffer'])
+        self.epsilon_history = save_dict['epsilon_history']
+        #self.policy_network.eval()
 
     def optimize(self, batch, policy_dqn, target_dqn):
         states, actions, rewards, new_states, terminations = zip(*batch)
@@ -60,13 +96,14 @@ class Agent:
         self.optimizer.step()
 
 
-    def run(self, train=True, render=True, episodes=100):
+    def run(self, train=True, render=True, episodes=100, auto_save=False):
         env = gym.make(self.gym_env, render_mode='human' if render else None)
 
         if train:
-            replay_memory = ReplayMemory(self.replay_memory_size)
+            if self.replay_memory is None:
+                self.replay_memory = ReplayMemory(self.replay_memory_size)
 
-            epsilon = self.epsilon_init
+            epsilon = self.epsilon_init if len(self.epsilon_history) < 1 else self.epsilon_history[-1] #check logic later
 
             target_network = DQN(
                 state_dim=gym.make(self.gym_env).observation_space.shape[0], 
@@ -83,15 +120,17 @@ class Agent:
 
             episode_reward = 0
 
-            if episode % 100 == 0 and episode > 0: #remove later
-                print(f"episodes completed: {int(episode/100)} hundred")
+            if episode % self.save_episode_frequency == 0 and episode > 0 and auto_save:
+                self.save()
+
+            if episode % 500 == 0 and episode > 0: #remove later
+                print(f"episodes completed: {int(episode/1000)} thousand")
 
             for _ in range(1000):
                 if train and np.random.rand() < epsilon:
                     action = env.action_space.sample()
                 else:
                     with torch.no_grad():
-                        #state_tensor = torch.tensor(state, dtype=torch.float32, device=device).unsqueeze(0)
                         state_tensor = torch.from_numpy(state).float().to(device).unsqueeze(0)
                         action = self.policy_network(state_tensor).argmax(dim=1).item()
 
@@ -100,11 +139,11 @@ class Agent:
                 episode_reward += reward
 
                 if train:
-                    replay_memory.append((state, action, reward, new_state, terminated)) #deleted "or truncated" statement with terminated
+                    self.replay_memory.append((state, action, reward, new_state, terminated))
                     step_counter += 1
 
-                    if replay_memory.len() > self.sample_batch_size * 10: #added *10
-                        sample_batch = replay_memory.sample(self.sample_batch_size)
+                    if self.replay_memory.len() > self.sample_batch_size * 50:
+                        sample_batch = self.replay_memory.sample(self.sample_batch_size)
                         self.optimize(sample_batch, self.policy_network, target_network)
 
                     if step_counter > self.network_sync_rate:
@@ -125,6 +164,6 @@ class Agent:
 
 if __name__ == "__main__":
     lunar = Agent('LunarLander1')
-    lunar.run(train=True, render=False, episodes=1000)
+    lunar.run(train=True, render=False, episodes=10000)
     print(input('enter to view trained model'))
-    lunar.run(train=False, render=True, episodes=50)
+    lunar.run(train=False, render=True, episodes=10)
