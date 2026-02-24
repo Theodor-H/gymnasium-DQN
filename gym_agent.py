@@ -3,7 +3,7 @@ import torch
 from torch import nn
 import gymnasium as gym
 from dqn_network import DQN
-from experience_replay import ReplayMemory
+from replay_memory_class import ReplayMemory
 import yaml
 import os
 
@@ -42,7 +42,7 @@ class Agent:
         ).to(device)
 
 
-    def save(self, save_name=None): #FIX
+    def save(self, save_name=None):
         """saves under the hyperparameter_set name if no name is given"""
         os.makedirs(save_path, exist_ok=True)
         file_path = os.path.join(save_path, f"{save_name}.pt" if save_name is not None else f"{self.hyperparameter_name}.pt")
@@ -57,7 +57,8 @@ class Agent:
 
         torch.save(save_dict, file_path)
     
-    def load(self, save_name=None): #FIX
+
+    def load(self, save_name=None):
         """loads the hyperparameter_set name if no name is given"""
         file_path = os.path.join(save_path, f"{save_name}.pt" if save_name is not None else f"{self.hyperparameter_name}.pt")
 
@@ -71,6 +72,7 @@ class Agent:
         self.replay_memory = ReplayMemory(max_deque_len=self.replay_memory_size, buffer=save_dict['replay_memory_buffer'])
         self.epsilon_history = save_dict['epsilon_history']
         #self.policy_network.eval()
+
 
     def optimize(self, batch, policy_dqn, target_dqn):
         states, actions, rewards, new_states, terminations = zip(*batch)
@@ -96,14 +98,14 @@ class Agent:
         self.optimizer.step()
 
 
-    def run(self, train=True, render=True, episodes=100, auto_save=False):
+    def run(self, train=True, render=True, episodes=100, auto_save=False, print_progress=False):
         env = gym.make(self.gym_env, render_mode='human' if render else None)
 
         if train:
             if self.replay_memory is None:
                 self.replay_memory = ReplayMemory(self.replay_memory_size)
 
-            epsilon = self.epsilon_init if len(self.epsilon_history) < 1 else self.epsilon_history[-1] #check logic later
+            epsilon = self.epsilon_init if len(self.epsilon_history) < 1 else self.epsilon_history[-1]
 
             target_network = DQN(
                 state_dim=gym.make(self.gym_env).observation_space.shape[0], 
@@ -123,7 +125,7 @@ class Agent:
             if episode % self.save_episode_frequency == 0 and episode > 0 and auto_save:
                 self.save()
 
-            if episode % 500 == 0 and episode > 0: #remove later
+            if print_progress and episode % 500 == 0 and episode > 0:
                 print(f"episodes completed: {int(episode/1000)} thousand")
 
             for _ in range(1000):
@@ -164,6 +166,14 @@ class Agent:
 
 if __name__ == "__main__":
     lunar = Agent('LunarLander1')
-    lunar.run(train=True, render=False, episodes=10000)
-    print(input('enter to view trained model'))
-    lunar.run(train=False, render=True, episodes=10)
+
+    while True:
+        if input("load previous save? (y/n) ") == "y":
+            lunar.load()
+
+        lunar.run(train=True, render=False, episodes=int(input("number of episodes to train (0 to skip training) ")), auto_save=True, print_progress=True)
+
+        lunar.run(train=False, render=True, episodes=int(input("number of episodes to view trained model (0 to skip) ")))
+
+        if input("save model? (y/n) ") == "y":
+            lunar.save()
