@@ -31,15 +31,22 @@ class Agent:
         self.hyperparameter_name = hyperparameter_set
 
         self.loss_fn = nn.SmoothL1Loss()
-        self.optimizer = None
-
         self.epsilon_history = []
+
+        self.optimizer = None
         self.replay_memory = None
+        self.step_counter = None
 
         self.policy_network = DQN(
             state_dim=gym.make(self.gym_env).observation_space.shape[0], 
             action_dim=gym.make(self.gym_env).action_space.n
         ).to(device)
+
+        self.target_network = DQN(
+                    state_dim=gym.make(self.gym_env).observation_space.shape[0], 
+                    action_dim=gym.make(self.gym_env).action_space.n
+                ).to(device)
+        self.target_network.load_state_dict(self.policy_network.state_dict())
 
 
     def save(self, save_name=None):
@@ -51,9 +58,11 @@ class Agent:
             raise ValueError("You must train the model before saving it.")
 
         save_dict = {'policy_network': self.policy_network.state_dict(),
+                     'target_network': self.target_network.state_dict(),
                      'optimizer': self.optimizer.state_dict(),
                      'replay_memory_buffer': self.replay_memory.buffer,
-                     'epsilon_history': self.epsilon_history}
+                     'epsilon_history': self.epsilon_history,
+                     'step_counter': self.step_counter}
 
         torch.save(save_dict, file_path)
     
@@ -69,10 +78,11 @@ class Agent:
         self.optimizer = torch.optim.Adam(self.policy_network.parameters(), lr=self.learning_rate_a)
         
         self.policy_network.load_state_dict(save_dict['policy_network'])
+        self.target_network.load_state_dict(save_dict['target_network'])
         self.optimizer.load_state_dict(save_dict['optimizer'])
         self.replay_memory = ReplayMemory(max_deque_len=self.replay_memory_size, buffer=save_dict['replay_memory_buffer'])
         self.epsilon_history = save_dict['epsilon_history']
-        #self.policy_network.eval()
+        self.step_counter = save_dict['step_counter']
 
 
     def optimize(self, batch, policy_dqn, target_dqn):
@@ -105,18 +115,14 @@ class Agent:
         if train:
             if self.replay_memory is None:
                 self.replay_memory = ReplayMemory(self.replay_memory_size)
+            
+            if self.optimizer is None:
+                self.optimizer = torch.optim.Adam(self.policy_network.parameters(), lr=self.learning_rate_a)
 
             epsilon = self.epsilon_init if len(self.epsilon_history) < 1 else self.epsilon_history[-1]
 
-            target_network = DQN(
-                state_dim=gym.make(self.gym_env).observation_space.shape[0], 
-                action_dim=gym.make(self.gym_env).action_space.n
-            ).to(device)
-            target_network.load_state_dict(self.policy_network.state_dict())
-
-            step_counter = 0
-
-            self.optimizer = torch.optim.Adam(self.policy_network.parameters(), lr=self.learning_rate_a)
+            if self.step_counter is None:
+                self.step_counter = 0
 
         for episode in range(episodes):
             state, _ = env.reset()
@@ -126,8 +132,10 @@ class Agent:
             if episode % self.save_episode_frequency == 0 and episode > 0 and auto_save:
                 self.save()
 
-            if print_progress and episode % 500 == 0 and episode > 0:
+            if print_progress and episode % 250 == 0 and episode > 0:
                 print(f"episodes completed: {episode/1000} thousand")
+            elif print_progress and episode == 0:
+                print("Starting training")
 
             for _ in range(1000):
                 if train and np.random.rand() < epsilon:
@@ -143,15 +151,15 @@ class Agent:
 
                 if train:
                     self.replay_memory.append((state, action, reward, new_state, terminated))
-                    step_counter += 1
+                    self.step_counter += 1
 
                     if self.replay_memory.len() > self.sample_batch_size * 50:
                         sample_batch = self.replay_memory.sample(self.sample_batch_size)
-                        self.optimize(sample_batch, self.policy_network, target_network)
+                        self.optimize(sample_batch, self.policy_network, self.target_network)
 
-                    if step_counter > self.network_sync_rate:
-                        target_network.load_state_dict(self.policy_network.state_dict())
-                        step_counter = 0
+                    if self.step_counter > self.network_sync_rate:
+                        self.target_network.load_state_dict(self.policy_network.state_dict())
+                        self.step_counter = 0
                 
                 state = new_state
 
@@ -178,3 +186,6 @@ if __name__ == "__main__":
 
         if input("save model? (y/n) ") == "y":
             lunar.save()
+        
+        if input("exit application? (y/n)") == "y":
+            break
