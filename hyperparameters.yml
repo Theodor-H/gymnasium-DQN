@@ -1,7 +1,7 @@
 LunarLander1:
   env_id: LunarLander-v3
   replay_memory_size: 100000
-  sample_batch_size: 128
+  mini_batch_size: 128
   epsilon_init: 1
   epsilon_decay: 0.999
   epsilon_min: 0.05
