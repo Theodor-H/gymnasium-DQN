@@ -142,7 +142,7 @@ class Agent:
                 if train and np.random.rand() < epsilon:
                     action = env.action_space.sample()
                 else:
-                    with torch.no_grad():
+                    with torch.inference_mode():
                         state_tensor = torch.from_numpy(state).float().to(device).unsqueeze(0)
                         action = self.policy_network(state_tensor).argmax(dim=1).item()
 
