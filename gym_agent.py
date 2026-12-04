@@ -1,11 +1,12 @@
-from dqn_network import DQN
-from replay_memory_class import ReplayMemory
-from pathlib import Path
+from dqn_network import DQN # 1. add cli compatibility
+from replay_memory_class import ReplayMemory # 2. make main.py with current name main loop
+from pathlib import Path # 3. replace this files name main loop with checks
 import gymnasium as gym
 import numpy as np
-import torch
+import argparse
 import yaml
 import os
+import torch
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 device = "cpu"
@@ -142,8 +143,8 @@ class Agent:
             train: bool = True, 
             render: bool = True, 
             episodes: int = 100, 
-            auto_save: bool = False, 
-            print_progress: bool = False
+            auto_save: bool = True, 
+            print_progress: bool = True
         ):
         """Runs the model, either for training or for oservation."""
         
@@ -166,12 +167,12 @@ class Agent:
 
             episode_reward = 0
 
-            if episode % self.save_episode_frequency == 0 and episode > 0 and auto_save:
+            if episode % self.save_episode_frequency == 0 and episode > 0 and auto_save is True and train is True:
                 self.save()
 
             if print_progress and episode % 250 == 0 and episode > 0:
                 print(f"episodes completed: {episode/1000} thousand")
-            elif print_progress and episode == 0:
+            elif print_progress and episode == 0 and train is True:
                 print("Starting training")
 
             for _ in range(1000):
@@ -210,7 +211,70 @@ class Agent:
         env.close()
 
 
+def main():
+    parser = argparse.ArgumentParser(description="Run the model, with or without training")
+
+    with open("hyperparameters.yaml", "r") as f:
+        default_hyperparams = next(iter(yaml.safe_load(f)))
+
+    parser.add_argument(
+        "--preset-name",
+        default=default_hyperparams,
+        type=str,
+        help="Name of the yaml dict to load the hyperparameters from"
+    )
+
+    parser.add_argument(
+        "--train",
+        default=False,
+        action="store_true",
+        help="Wether to train the model or not"
+    )
+
+    parser.add_argument(
+        "--render",
+        default=False,
+        action="store_true",
+        help="Wether to render the model while it is running or not"
+    )
+
+    parser.add_argument(
+        "--auto-save",
+        default=True,
+        action=argparse.BooleanOptionalAction,
+        help="Wether to disable periodic auto-saves while training (no saving at all)"
+    )
+
+    parser.add_argument(
+        "--scratch",
+        default=False,
+        action="store_true",
+        help="Wether to initialize a model from scratch or load the saved model weights"
+    )
+
+    parser.add_argument(
+        "--episodes",
+        type=int,
+        default=10,
+        help="Amount of episodes for the model to run"
+    )
+
+    args = parser.parse_args()
+    run_kwargs = vars(args)
+    preset_name = run_kwargs.pop("preset_name")
+    scratch = run_kwargs.pop("scratch")
+
+    agent = Agent(preset_name)
+
+    if scratch is False:
+        agent.load()
+
+    agent.run(**run_kwargs)
+
+
 if __name__ == "__main__":
+    main()
+
     lunar = Agent('LunarLander1')
 
     while True:
