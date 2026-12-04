@@ -23,16 +23,18 @@ class Agent:
             hyperparameter_sets = yaml.safe_load(file)
             hyperparameters = hyperparameter_sets[hyperparameter_set]
         
-        self.gym_env = hyperparameters['env_id']                                # enviroment to start
-        self.replay_memory_size = hyperparameters['replay_memory_size']         # replay memory deque size
-        self.mini_batch_size = hyperparameters['mini_batch_size']               # learning mini batch size
-        self.epsilon_init = hyperparameters['epsilon_init']                     # initial epsilon value
-        self.epsilon_decay = hyperparameters['epsilon_decay']                   # epsilon decay rate
-        self.epsilon_min = hyperparameters['epsilon_min']                       # minimum epsilon
-        self.network_sync_rate = hyperparameters['network_sync_rate']           # steps until networks sync
-        self.learning_rate_a = hyperparameters['learning_rate_a']               # alpha
-        self.discount_factor_g = hyperparameters['discount_factor_g']           # gamma
-        self.save_episode_frequency = hyperparameters['save_episode_frequency'] # episodes between auto save
+        self.gym_env = hyperparameters['env_id']                                    # enviroment to start
+        self.replay_memory_size = hyperparameters['replay_memory_size']             # replay memory deque size
+        self.mini_batch_size = hyperparameters['mini_batch_size']                   # learning mini batch size
+        self.epsilon_init = hyperparameters['epsilon_init']                         # initial epsilon value
+        self.epsilon_decay = hyperparameters['epsilon_decay']                       # epsilon decay rate
+        self.epsilon_min = hyperparameters['epsilon_min']                           # minimum epsilon
+        self.network_sync_rate = hyperparameters['network_sync_rate']               # steps until networks sync
+        self.learning_rate_a = hyperparameters['learning_rate_a']                   # alpha
+        self.discount_factor_g = hyperparameters['discount_factor_g']               # gamma
+        self.save_episode_frequency = hyperparameters['save_episode_frequency']     # episodes between auto save
+        self.network_hidden_dimension = hyperparameters["network_hidden_dimension"] # hidden layer dimension
+        self.network_layers = hyperparameters["network_layers"]                     # number of layers (inclucing inout and output)
 
         self.hyperparameter_name = hyperparameter_set
 
@@ -45,12 +47,17 @@ class Agent:
 
         self.policy_network = DQN(
             state_dim=gym.make(self.gym_env).observation_space.shape[0], 
-            action_dim=gym.make(self.gym_env).action_space.n
+            action_dim=gym.make(self.gym_env).action_space.n,
+            hidden_dim=self.network_hidden_dimension,
+            num_layers=self.network_layers
+
         ).to(device)
 
         self.target_network = DQN(
             state_dim=gym.make(self.gym_env).observation_space.shape[0], 
-            action_dim=gym.make(self.gym_env).action_space.n
+            action_dim=gym.make(self.gym_env).action_space.n,
+            hidden_dim=self.network_hidden_dimension,
+            num_layers=self.network_layers
         ).to(device)
         self.target_network.load_state_dict(self.policy_network.state_dict())
 
