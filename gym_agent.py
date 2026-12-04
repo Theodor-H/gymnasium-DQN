@@ -20,7 +20,7 @@ class Agent:
         
         self.gym_env = hyperparameters['env_id']                                # enviroment to start
         self.replay_memory_size = hyperparameters['replay_memory_size']         # replay memory deque size
-        self.mini_batch_size = hyperparameters['mini_batch_size']           # learning mini batch size
+        self.mini_batch_size = hyperparameters['mini_batch_size']               # learning mini batch size
         self.epsilon_init = hyperparameters['epsilon_init']                     # initial epsilon value
         self.epsilon_decay = hyperparameters['epsilon_decay']                   # epsilon decay rate
         self.epsilon_min = hyperparameters['epsilon_min']                       # minimum epsilon
