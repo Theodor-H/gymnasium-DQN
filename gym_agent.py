@@ -13,7 +13,12 @@ save_path = Path("saved-agents")
 
 
 class Agent:
-    def __init__(self, hyperparameter_set, hyperparameter_yaml_path="hyperparameters.yaml"):
+    def __init__(
+            self, 
+            hyperparameter_set: str, 
+            hyperparameter_yaml_path: str = "hyperparameters.yaml"
+        ):
+
         with open(Path(hyperparameter_yaml_path), 'r') as file:
             hyperparameter_sets = yaml.safe_load(file)
             hyperparameters = hyperparameter_sets[hyperparameter_set]
@@ -44,14 +49,18 @@ class Agent:
         ).to(device)
 
         self.target_network = DQN(
-                    state_dim=gym.make(self.gym_env).observation_space.shape[0], 
-                    action_dim=gym.make(self.gym_env).action_space.n
-                ).to(device)
+            state_dim=gym.make(self.gym_env).observation_space.shape[0], 
+            action_dim=gym.make(self.gym_env).action_space.n
+        ).to(device)
         self.target_network.load_state_dict(self.policy_network.state_dict())
 
 
-    def save(self, save_name=None):
-        """saves under the hyperparameter_set name if no name is given"""
+    def save(
+            self, 
+            save_name: str | None = None
+        ):
+        """Saves under the hyperparameter_set name if no name is given."""
+        
         os.makedirs(save_path, exist_ok=True)
         file_path = save_path / (f"{save_name}.pt" if save_name is not None else f"{self.hyperparameter_name}.pt")
 
@@ -68,8 +77,12 @@ class Agent:
         torch.save(save_dict, file_path)
     
 
-    def load(self, save_name=None):
-        """loads the hyperparameter_set name if no name is given"""
+    def load(
+            self, 
+            save_name: str | None = None
+        ):
+        """Loads the hyperparameter_set name if no name is given."""
+
         file_path = save_path / (f"{save_name}.pt" if save_name is not None else f"{self.hyperparameter_name}.pt")
 
         if not os.path.exists(file_path):
@@ -86,7 +99,14 @@ class Agent:
         self.step_counter = save_dict['step_counter']
 
 
-    def optimize(self, batch, policy_dqn, target_dqn):
+    def optimize(
+            self, 
+            batch: list, 
+            policy_dqn: DQN, 
+            target_dqn: DQN
+        ):
+        """The part of the code that actually updates model weights."""
+
         states, actions, rewards, new_states, terminations = zip(*batch)
 
         states = torch.tensor(np.array(states), dtype=torch.float32, device=device)
@@ -110,7 +130,16 @@ class Agent:
         self.optimizer.step()
 
 
-    def run(self, train=True, render=True, episodes=100, auto_save=False, print_progress=False):
+    def run(
+            self, 
+            train: bool = True, 
+            render: bool = True, 
+            episodes: int = 100, 
+            auto_save: bool = False, 
+            print_progress: bool = False
+        ):
+        """Runs the model, either for training or for oservation."""
+        
         env = gym.make(self.gym_env, render_mode='human' if render else None)
 
         if train:
