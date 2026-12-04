@@ -1,20 +1,20 @@
-import numpy as np
-import torch
-from torch import nn
-import gymnasium as gym
 from dqn_network import DQN
 from replay_memory_class import ReplayMemory
+from pathlib import Path
+import gymnasium as gym
+import numpy as np
+import torch
 import yaml
 import os
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 device = "cpu"
-save_path = "saved-agents"
+save_path = Path("saved-agents")
 
 
 class Agent:
-    def __init__(self, hyperparameter_set):
-        with open('hyperparameters.yml', 'r') as file:
+    def __init__(self, hyperparameter_set, hyperparameter_yaml_path="hyperparameters.yaml"):
+        with open(Path(hyperparameter_yaml_path), 'r') as file:
             hyperparameter_sets = yaml.safe_load(file)
             hyperparameters = hyperparameter_sets[hyperparameter_set]
         
@@ -31,7 +31,7 @@ class Agent:
 
         self.hyperparameter_name = hyperparameter_set
 
-        self.loss_fn = nn.SmoothL1Loss()
+        self.loss_fn = torch.nn.SmoothL1Loss()
         self.epsilon_history = []
 
         self.optimizer = None
@@ -53,7 +53,7 @@ class Agent:
     def save(self, save_name=None):
         """saves under the hyperparameter_set name if no name is given"""
         os.makedirs(save_path, exist_ok=True)
-        file_path = os.path.join(save_path, f"{save_name}.pt" if save_name is not None else f"{self.hyperparameter_name}.pt")
+        file_path = save_path / (f"{save_name}.pt" if save_name is not None else f"{self.hyperparameter_name}.pt")
 
         if self.optimizer is None: #check logic
             raise ValueError("You must train the model before saving it.")
@@ -70,7 +70,7 @@ class Agent:
 
     def load(self, save_name=None):
         """loads the hyperparameter_set name if no name is given"""
-        file_path = os.path.join(save_path, f"{save_name}.pt" if save_name is not None else f"{self.hyperparameter_name}.pt")
+        file_path = save_path / (f"{save_name}.pt" if save_name is not None else f"{self.hyperparameter_name}.pt")
 
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"There is not save file at: {file_path}")
