@@ -1,6 +1,7 @@
 from dqn_network import DQN # 1. add tqdm progress bar
 from replay_memory_class import ReplayMemory # 2. make main.py with current name main loop
 from pathlib import Path # 3. replace this files name main loop with checks
+from tqdm import tqdm
 import gymnasium as gym
 import numpy as np
 import argparse
@@ -148,11 +149,15 @@ class Agent:
             render: bool = True, 
             episodes: int = 100, 
             auto_save: bool = True, 
-            print_progress: bool = True
+            tqdm_bar: bool = True,
+            tqdm_update_frequency: int = 250
         ):
         """Runs the model, either for training or for oservation."""
         
         env = gym.make(self.gym_env, render_mode='human' if render else None)
+
+        if tqdm_bar:
+            progress_bar = tqdm(total=episodes, desc="Training" if train else "Evaluating")
 
         if train:
             if self.replay_memory is None:
@@ -174,10 +179,10 @@ class Agent:
             if episode % self.save_episode_frequency == 0 and episode > 0 and auto_save is True and train is True:
                 self.save()
 
-            if print_progress and episode % 250 == 0 and episode > 0:
-                print(f"episodes completed: {episode/1000} thousand")
-            elif print_progress and episode == 0 and train is True:
-                print("Starting training")
+            if tqdm_bar and episode % tqdm_update_frequency == 0 and episode > 0:
+                progress_bar.update(tqdm_update_frequency)
+            #elif tqdm_bar and episode == 0 and train is True:
+            #    print("Starting training")
 
             for _ in range(1000):
                 if train and np.random.rand() < epsilon:
@@ -211,6 +216,12 @@ class Agent:
             if train:
                 epsilon = np.maximum(np.multiply(epsilon, self.epsilon_decay), self.epsilon_min)
                 self.epsilon_history.append(epsilon)
+
+        if tqdm_bar:
+            remainder = episodes % tqdm_update_frequency
+            if remainder > 0:
+                progress_bar.update(remainder)
+            progress_bar.close()
 
         env.close()
 
@@ -285,7 +296,7 @@ if __name__ == "__main__":
         if input("load previous save? (y/n) ") == "y":
             lunar.load()
 
-        lunar.run(train=True, render=False, episodes=int(input("number of episodes to train (0 to skip training) ")), auto_save=True, print_progress=True)
+        lunar.run(train=True, render=False, episodes=int(input("number of episodes to train (0 to skip training) ")), auto_save=True, tqdm_bar=True)
 
         lunar.run(train=False, render=True, episodes=int(input("number of episodes to view trained model (0 to skip) ")))
 
