@@ -1,0 +1,14 @@
+[project]
+name = "gymnasium-dqn"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "gymnasium[box2d]>=1.4.0",
+    "packaging==26.0",
+    "pillow==12.1.1",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
+    "uv==0.10.5",
+]
