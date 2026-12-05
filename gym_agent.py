@@ -1,4 +1,4 @@
-from dqn_network import DQN # 1. add cli compatibility
+from dqn_network import DQN # 1. add tqdm progress bar
 from replay_memory_class import ReplayMemory # 2. make main.py with current name main loop
 from pathlib import Path # 3. replace this files name main loop with checks
 import gymnasium as gym
@@ -83,6 +83,8 @@ class Agent:
                      'step_counter': self.step_counter}
 
         torch.save(save_dict, file_path)
+
+        return self
     
 
     def load(
@@ -105,6 +107,8 @@ class Agent:
         self.replay_memory = ReplayMemory(max_deque_len=self.replay_memory_size, buffer=save_dict['replay_memory_buffer'])
         self.epsilon_history = save_dict['epsilon_history']
         self.step_counter = save_dict['step_counter']
+
+        return self
 
 
     def optimize(
