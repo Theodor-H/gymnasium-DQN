@@ -2,6 +2,22 @@ LunarLander1:
   env_id: LunarLander-v3
   replay_memory_size: 100000
   mini_batch_size: 128
+  train_frequency: 4
+  epsilon_init: 1
+  epsilon_decay: 0.999
+  epsilon_min: 0.05
+  network_sync_rate: 1000
+  learning_rate_a: 0.0002
+  discount_factor_g: 0.995
+  save_episode_frequency: 500
+  network_hidden_dimension: 256
+  network_layers: 2
+
+LunarLander1GPU:
+  env_id: LunarLander-v3
+  replay_memory_size: 100000
+  mini_batch_size: 1028
+  train_frequency: 4
   epsilon_init: 1
   epsilon_decay: 0.999
   epsilon_min: 0.05
@@ -16,6 +32,7 @@ LunarLander1ThreeDeep:
   env_id: LunarLander-v3
   replay_memory_size: 100000
   mini_batch_size: 128
+  train_frequency: 4
   epsilon_init: 1
   epsilon_decay: 0.9996
   epsilon_min: 0.05

@@ -24,10 +24,11 @@ class Agent:
         with open(Path(hyperparameter_yaml_path), 'r') as file:
             hyperparameter_sets = yaml.safe_load(file)
             hyperparameters = hyperparameter_sets[hyperparameter_set]
-        
+
         self.gym_env = hyperparameters['env_id']                                    # enviroment to start
         self.replay_memory_size = hyperparameters['replay_memory_size']             # replay memory deque size
         self.mini_batch_size = hyperparameters['mini_batch_size']                   # learning mini batch size
+        self.train_frequency = hyperparameters["train_frequency"]                   # steps per gradient updates
         self.epsilon_init = hyperparameters['epsilon_init']                         # initial epsilon value
         self.epsilon_decay = hyperparameters['epsilon_decay']                       # epsilon decay rate
         self.epsilon_min = hyperparameters['epsilon_min']                           # minimum epsilon
@@ -47,17 +48,22 @@ class Agent:
         self.replay_memory = None
         self.step_counter = None
 
+        temp_env = gym.make(self.gym_env)
+        self.state_dim = temp_env.observation_space.shape[0]
+        action_dim = temp_env.action_space.n
+        temp_env.close()
+
         self.policy_network = DQN(
-            state_dim=gym.make(self.gym_env).observation_space.shape[0], 
-            action_dim=gym.make(self.gym_env).action_space.n,
+            state_dim=self.state_dim, 
+            action_dim=action_dim,
             hidden_dim=self.network_hidden_dimension,
             num_layers=self.network_layers
 
         ).to(device)
 
         self.target_network = DQN(
-            state_dim=gym.make(self.gym_env).observation_space.shape[0], 
-            action_dim=gym.make(self.gym_env).action_space.n,
+            state_dim=self.state_dim, 
+            action_dim=action_dim,
             hidden_dim=self.network_hidden_dimension,
             num_layers=self.network_layers
         ).to(device)
@@ -105,7 +111,7 @@ class Agent:
         self.policy_network.load_state_dict(save_dict['policy_network'])
         self.target_network.load_state_dict(save_dict['target_network'])
         self.optimizer.load_state_dict(save_dict['optimizer'])
-        self.replay_memory = ReplayMemory(max_deque_len=self.replay_memory_size, buffer=save_dict['replay_memory_buffer'])
+        self.replay_memory = ReplayMemory(max_deque_len=self.replay_memory_size, buffer=save_dict['replay_memory_buffer'], state_dim=self.state_dim, device=device)
         self.epsilon_history = save_dict['epsilon_history']
         self.step_counter = save_dict['step_counter']
 
@@ -114,20 +120,13 @@ class Agent:
 
     def optimize(
             self, 
-            batch: list, 
+            batch: tuple, 
             policy_dqn: DQN, 
             target_dqn: DQN
         ):
         """The part of the code that actually updates model weights."""
 
-        states, actions, rewards, new_states, terminations = zip(*batch)
-
-        states = torch.tensor(np.array(states), dtype=torch.float32, device=device)
-        actions = torch.tensor(actions, dtype=torch.long, device=device)
-        rewards = torch.tensor(rewards, dtype=torch.float32, device=device)
-        new_states = torch.tensor(np.array(new_states), dtype=torch.float32, device=device)
-        terminations = torch.tensor(terminations, dtype=torch.float32, device=device)
-
+        states, actions, rewards, new_states, terminations = batch
 
         with torch.no_grad():
             next_actions = policy_dqn(new_states).argmax(dim=1)
@@ -161,7 +160,7 @@ class Agent:
 
         if train:
             if self.replay_memory is None:
-                self.replay_memory = ReplayMemory(self.replay_memory_size)
+                self.replay_memory = ReplayMemory(max_deque_len=self.replay_memory_size, buffer=None, state_dim=self.state_dim, device=device)
             
             if self.optimizer is None:
                 self.optimizer = torch.optim.Adam(self.policy_network.parameters(), lr=self.learning_rate_a)
@@ -179,10 +178,8 @@ class Agent:
             if (episode + 1) % self.save_episode_frequency == 0 and episode > 0 and auto_save is True and train is True:
                 self.save()
 
-            if tqdm_bar and episode % tqdm_update_frequency == 0 and episode > 0:
+            if tqdm_bar and (episode + 1) % tqdm_update_frequency == 0 and episode > 0:
                 progress_bar.update(tqdm_update_frequency)
-            #elif tqdm_bar and episode == 0 and train is True:
-            #    print("Starting training")
 
             for _ in range(1000):
                 if train and np.random.rand() < epsilon:
@@ -200,7 +197,7 @@ class Agent:
                     self.replay_memory.append((state, action, reward, new_state, terminated))
                     self.step_counter += 1
 
-                    if self.replay_memory.len() > self.mini_batch_size * 50:
+                    if self.replay_memory.len() > self.mini_batch_size * 50 and self.step_counter % self.train_frequency == 0:
                         sample_batch = self.replay_memory.sample(self.mini_batch_size)
                         self.optimize(sample_batch, self.policy_network, self.target_network)
 
