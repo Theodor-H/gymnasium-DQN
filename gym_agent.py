@@ -10,7 +10,7 @@ import os
 import torch
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-device = "cpu"
+#device = "cpu"
 save_path = Path("saved-agents")
 
 
@@ -176,7 +176,7 @@ class Agent:
 
             episode_reward = 0
 
-            if episode % self.save_episode_frequency - 1 == 0 and episode > 0 and auto_save is True and train is True:
+            if (episode + 1) % self.save_episode_frequency == 0 and episode > 0 and auto_save is True and train is True:
                 self.save()
 
             if tqdm_bar and episode % tqdm_update_frequency == 0 and episode > 0:
