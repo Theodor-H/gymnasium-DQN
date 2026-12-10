@@ -43,6 +43,7 @@ class Agent:
 
         self.loss_fn = torch.nn.SmoothL1Loss()
         self.epsilon_history = []
+        self.reward_history = []
 
         self.optimizer = None
         self.replay_memory = None
@@ -87,7 +88,8 @@ class Agent:
                      'optimizer': self.optimizer.state_dict(),
                      'replay_memory_buffer': self.replay_memory.buffer,
                      'epsilon_history': self.epsilon_history,
-                     'step_counter': self.step_counter}
+                     'step_counter': self.step_counter,
+                     'reward_history': self.reward_history}
 
         torch.save(save_dict, file_path)
 
@@ -114,6 +116,7 @@ class Agent:
         self.replay_memory = ReplayMemory(max_deque_len=self.replay_memory_size, buffer=save_dict['replay_memory_buffer'], state_dim=self.state_dim, device=device)
         self.epsilon_history = save_dict['epsilon_history']
         self.step_counter = save_dict['step_counter']
+        self.reward_history = save_dict['reward_history']
 
         return self
 
@@ -213,6 +216,7 @@ class Agent:
             if train:
                 epsilon = np.maximum(np.multiply(epsilon, self.epsilon_decay), self.epsilon_min)
                 self.epsilon_history.append(epsilon)
+                self.reward_history.append(episode_reward)
 
         if tqdm_bar:
             remainder = episodes % tqdm_update_frequency
