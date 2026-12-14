@@ -17,11 +17,14 @@ save_path = Path("saved-agents")
 class Agent:
     def __init__(
             self, 
-            hyperparameter_set: str, 
+            hyperparameter_set: str | None, 
             hyperparameter_yaml_path: str = "hyperparameters.yaml"
         ):
 
         with open(Path(hyperparameter_yaml_path), 'r') as file:
+            if hyperparameter_set is None:
+                hyperparameter_set = next(iter(yaml.safe_load(file)))
+
             hyperparameter_sets = yaml.safe_load(file)
             hyperparameters = hyperparameter_sets[hyperparameter_set]
 
