@@ -1,6 +1,6 @@
 LunarLander1:
   env_id: LunarLander-v3
-  replay_memory_size: 100000
+  replay_memory_size: 1000000
   mini_batch_size: 128
   train_frequency: 4
   epsilon_init: 1
@@ -16,7 +16,7 @@ LunarLander1:
 
 LunarLander1ThreeDeep:
   env_id: LunarLander-v3
-  replay_memory_size: 100000
+  replay_memory_size: 1000000
   mini_batch_size: 128
   train_frequency: 4
   epsilon_init: 1
@@ -32,7 +32,7 @@ LunarLander1ThreeDeep:
 
 LunarLander1FourDeep:
   env_id: LunarLander-v3
-  replay_memory_size: 100000
+  replay_memory_size: 1000000
   mini_batch_size: 128
   train_frequency: 4
   epsilon_init: 1
