@@ -246,6 +246,13 @@ def main():
     )
 
     parser.add_argument(
+        "--weight-init",
+        default=None,
+        type=str,
+        help="Gives the optional ability to initialize weights from a trained model other than the preset-name model"
+    )
+
+    parser.add_argument(
         "--train",
         default=False,
         action="store_true",
@@ -284,30 +291,15 @@ def main():
     run_kwargs = vars(args)
     preset_name = run_kwargs.pop("preset_name")
     scratch = run_kwargs.pop("scratch")
+    model_weights = run_kwargs.pop("weight_init")
 
     agent = Agent(preset_name)
 
     if scratch is False:
-        agent.load()
+        agent.load(save_name=model_weights)
 
     agent.run(**run_kwargs)
 
 
 if __name__ == "__main__":
     main()
-
-    lunar = Agent('LunarLander1')
-
-    while True:
-        if input("load previous save? (y/n) ") == "y":
-            lunar.load()
-
-        lunar.run(train=True, render=False, episodes=int(input("number of episodes to train (0 to skip training) ")), auto_save=True, tqdm_bar=True)
-
-        lunar.run(train=False, render=True, episodes=int(input("number of episodes to view trained model (0 to skip) ")))
-
-        if input("save model? (y/n) ") == "y":
-            lunar.save()
-        
-        if input("exit application? (y/n)") == "y":
-            break
