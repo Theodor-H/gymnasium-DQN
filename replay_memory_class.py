@@ -12,22 +12,45 @@ class ReplayMemory():
         self.max_len = max_deque_len
         self.device = device
         
+        self.states = torch.zeros((max_deque_len, state_dim), dtype=torch.float32, device=device)
+        self.actions = torch.zeros(max_deque_len, dtype=torch.long, device=device)
+        self.rewards = torch.zeros(max_deque_len, dtype=torch.float32, device=device)
+        self.new_states = torch.zeros((max_deque_len, state_dim), dtype=torch.float32, device=device)
+        self.terminations = torch.zeros(max_deque_len, dtype=torch.float32, device=device)
+        self.ptr = 0
+        self.size = 0
+
         if buffer is not None:
-            self.states = buffer["states"].to(device)
-            self.actions = buffer["actions"].to(device)
-            self.rewards = buffer["rewards"].to(device)
-            self.new_states = buffer["new_states"].to(device)
-            self.terminations = buffer["terminations"].to(device)
-            self.ptr = buffer["ptr"]
-            self.size = buffer["size"]
+             self._init_from_buffer(buffer)
+
+
+    def _init_from_buffer(
+        self, 
+        buffer: dict
+    ) -> None:
+        """Loads an existing buffer and fits it to the set buffer size"""
+
+        input_size = int(buffer["size"])
+        input_capacity = buffer["states"].shape[0]
+        input_ptr = int(buffer["ptr"])
+        src_device = buffer["states"].device
+
+        if input_size < input_capacity:
+            indices = torch.arange(0, input_size, device=src_device)
         else:
-            self.states = torch.zeros((max_deque_len, state_dim), dtype=torch.float32, device=device)
-            self.actions = torch.zeros(max_deque_len, dtype=torch.long, device=device)
-            self.rewards = torch.zeros(max_deque_len, dtype=torch.float32, device=device)
-            self.new_states = torch.zeros((max_deque_len, state_dim), dtype=torch.float32, device=device)
-            self.terminations = torch.zeros(max_deque_len, dtype=torch.float32, device=device)
-            self.ptr = 0
-            self.size = 0
+            indices = (torch.arange(input_size, device=src_device) + input_ptr) % input_capacity
+
+        keep_len = min(input_size, self.max_len)
+        indices = indices[-keep_len:]
+
+        self.states[:keep_len] = buffer["states"][indices].to(self.device)
+        self.actions[:keep_len] = buffer["actions"][indices].to(self.device)
+        self.rewards[:keep_len] = buffer["rewards"][indices].to(self.device)
+        self.new_states[:keep_len] = buffer["new_states"][indices].to(self.device)
+        self.terminations[:keep_len] = buffer["terminations"][indices].to(self.device)
+
+        self.size = keep_len
+        self.ptr = keep_len % self.max_len
 
     
     @property
@@ -50,22 +73,23 @@ class ReplayMemory():
     def buffer(
         self, 
         buffer: dict
-    ):
-        """Sets memory using a saved buffer dictionary."""
-        
-        self.states = buffer["states"].to(self.device)
-        self.actions = buffer["actions"].to(self.device)
-        self.rewards = buffer["rewards"].to(self.device)
-        self.new_states = buffer["new_states"].to(self.device)
-        self.terminations = buffer["terminations"].to(self.device)
-        self.ptr = buffer["ptr"]
-        self.size = buffer["size"]
+    ) -> None:
+        """Sets memory using a saved buffer dictionary, respecting self.max_len."""
+        self.states.zero_()
+        self.actions.zero_()
+        self.rewards.zero_()
+        self.new_states.zero_()
+        self.terminations.zero_()
+        self.ptr = 0
+        self.size = 0
+
+        self._init_from_buffer(buffer)
 
     
     def append(
             self, 
             transition
-        ):
+        ) -> None:
             """saves/overwrites (state, action, reward, new_state, terminated) into row `self.ptr`."""
 
             state, action, reward, new_state, terminated = transition
