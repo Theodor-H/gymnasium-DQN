@@ -34,6 +34,7 @@ class Agent:
         self.epsilon_min = hyperparameters['epsilon_min']                           # minimum epsilon
         self.network_sync_rate = hyperparameters['network_sync_rate']               # steps until networks sync
         self.learning_rate_a = hyperparameters['learning_rate_a']                   # alpha
+        self.gradient_clipping = hyperparameters['gradient_clipping']               # gradient clipping
         self.discount_factor_g = hyperparameters['discount_factor_g']               # gamma
         self.save_episode_frequency = hyperparameters['save_episode_frequency']     # episodes between auto save
         self.network_hidden_dimension = hyperparameters["network_hidden_dimension"] # hidden layer dimension
@@ -125,7 +126,7 @@ class Agent:
             self, 
             batch: tuple, 
             policy_dqn: DQN, 
-            target_dqn: DQN
+            target_dqn: DQN,
         ):
         """The part of the code that actually updates model weights."""
 
@@ -142,6 +143,10 @@ class Agent:
 
         self.optimizer.zero_grad()
         loss.backward()
+
+        if self.gradient_clipping is not None:
+            torch.nn.utils.clip_grad_value_(self.policy_network.parameters(), clip_value=self.gradient_clipping)
+
         self.optimizer.step()
 
 
