@@ -45,3 +45,19 @@ LunarLander1FourDeep:
   save_episode_frequency: 500
   network_hidden_dimension: 256
   network_layers: 4
+
+LunarLander1FourDeepFineTune: #meant to be run from pretrained weights from LunarLander1FourDeep
+  env_id: LunarLander-v3
+  replay_memory_size: 10000000
+  mini_batch_size: 256
+  train_frequency: 8
+  epsilon_init: 1
+  epsilon_decay: 0.9997
+  epsilon_min: 0.1
+  network_sync_rate: 1000
+  learning_rate_a: 0.0001
+  gradient_clipping: 0.075
+  discount_factor_g: 0.99
+  save_episode_frequency: 500
+  network_hidden_dimension: 256
+  network_layers: 4
