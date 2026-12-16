@@ -46,8 +46,10 @@ class Agent:
         self.hyperparameter_name = hyperparameter_set
 
         self.loss_fn = torch.nn.SmoothL1Loss()
-        self.epsilon_history = []
-        self.reward_history = []
+
+        self.epsilon_history = []   # epsilon history per episode
+        self.reward_history = []    # reward history per episode
+        self.grad_history = []      # average gradient per episode
 
         self.optimizer = None
         self.replay_memory = None
@@ -74,6 +76,18 @@ class Agent:
         ).to(device)
         self.target_network.load_state_dict(self.policy_network.state_dict())
 
+        self.total_params = sum(p.numel() for p in self.policy_network.parameters())
+
+
+    def _sync_grad_history(
+            self
+        ):
+        """Pads grad_history with NaNs to match reward_history length."""
+
+        missing = len(self.reward_history) - len(self.grad_history)
+        if missing > 0:
+            self.grad_history.extend([float('nan')] * missing)
+
 
     def save(
             self, 
@@ -87,13 +101,17 @@ class Agent:
         if self.optimizer is None: #check logic
             raise ValueError("You must train the model before saving it.")
 
+        if self.grad_history:
+            self._sync_grad_history()
+
         save_dict = {'policy_network': self.policy_network.state_dict(),
                      'target_network': self.target_network.state_dict(),
                      'optimizer': self.optimizer.state_dict(),
                      'replay_memory_buffer': self.replay_memory.buffer,
                      'epsilon_history': self.epsilon_history,
                      'step_counter': self.step_counter,
-                     'reward_history': self.reward_history}
+                     'reward_history': self.reward_history,
+                     'grad_history': self.grad_history}
 
         torch.save(save_dict, file_path)
 
@@ -117,10 +135,16 @@ class Agent:
         self.policy_network.load_state_dict(save_dict['policy_network'])
         self.target_network.load_state_dict(save_dict['target_network'])
         self.optimizer.load_state_dict(save_dict['optimizer'])
-        self.replay_memory = ReplayMemory(max_deque_len=self.replay_memory_size, buffer=save_dict['replay_memory_buffer'], state_dim=self.state_dim, device=device)
-        self.epsilon_history = save_dict['epsilon_history']
-        self.step_counter = save_dict['step_counter']
-        self.reward_history = save_dict['reward_history']
+        self.replay_memory = ReplayMemory(
+            max_deque_len=self.replay_memory_size, 
+            buffer=save_dict.get('replay_memory_buffer', None), 
+            state_dim=self.state_dim, 
+            device=device
+        )
+        self.epsilon_history = save_dict.get('epsilon_history', [])
+        self.step_counter = save_dict.get('step_counter', 0)
+        self.reward_history = save_dict.get('reward_history', [])
+        self.grad_history = save_dict.get('grad_history', [])
 
         return self
 
@@ -130,6 +154,7 @@ class Agent:
             batch: tuple, 
             policy_dqn: DQN, 
             target_dqn: DQN,
+            return_avg_grad: bool = False
         ):
         """The part of the code that actually updates model weights."""
 
@@ -147,10 +172,17 @@ class Agent:
         self.optimizer.zero_grad()
         loss.backward()
 
+        if return_avg_grad is True:
+            grads = [p.grad for p in self.policy_network.parameters() if p.grad is not None]
+            avg_grad = (sum(torch._foreach_norm(grads, ord=1)) / self.total_params).item()
+
         if self.gradient_clipping is not None:
             torch.nn.utils.clip_grad_value_(self.policy_network.parameters(), clip_value=self.gradient_clipping)
 
         self.optimizer.step()
+
+        if return_avg_grad is True:
+            return avg_grad
 
 
     def run(
@@ -160,7 +192,8 @@ class Agent:
             episodes: int = 100, 
             auto_save: bool = True, 
             tqdm_bar: bool = True,
-            tqdm_update_frequency: int = 250
+            tqdm_update_frequency: int = 250,
+            save_grads: bool = False
         ):
         """Runs the model, either for training or for oservation."""
         
@@ -181,16 +214,22 @@ class Agent:
             if self.step_counter is None:
                 self.step_counter = 0
 
+            if save_grads:
+                self._sync_grad_history()
+
         for episode in range(episodes):
             state, _ = env.reset()
 
             episode_reward = 0
 
-            if (episode + 1) % self.save_episode_frequency == 0 and episode > 0 and auto_save is True and train is True:
-                self.save()
+            #if (episode + 1) % self.save_episode_frequency == 0 and episode > 0 and auto_save is True and train is True:
+            #    self.save()
 
             if tqdm_bar and (episode + 1) % tqdm_update_frequency == 0 and episode > 0:
                 progress_bar.update(tqdm_update_frequency)
+
+            if save_grads:
+                avg_ep_grad = optim_ep_steps = 0
 
             for _ in range(1000):
                 if train and np.random.rand() < epsilon:
@@ -210,7 +249,22 @@ class Agent:
 
                     if self.replay_memory.len() > self.mini_batch_size * 50 and self.step_counter % self.train_frequency == 0:
                         sample_batch = self.replay_memory.sample(self.mini_batch_size)
-                        self.optimize(sample_batch, self.policy_network, self.target_network)
+
+                        if not save_grads:
+                            self.optimize(
+                                batch=sample_batch, 
+                                policy_dqn=self.policy_network, 
+                                target_dqn=self.target_network, 
+                                return_avg_grad=False
+                            )
+                        else:
+                            optim_ep_steps += 1
+                            avg_ep_grad += self.optimize(
+                                batch=sample_batch, 
+                                policy_dqn=self.policy_network, 
+                                target_dqn=self.target_network, 
+                                return_avg_grad=True
+                            )
 
                     if self.step_counter > self.network_sync_rate:
                         self.target_network.load_state_dict(self.policy_network.state_dict())
@@ -226,6 +280,12 @@ class Agent:
                 self.epsilon_history.append(epsilon)
                 self.reward_history.append(episode_reward)
 
+                if save_grads:
+                    self.grad_history.append(avg_ep_grad / optim_ep_steps if optim_ep_steps > 0 else float('nan'))
+
+                if auto_save and (episode + 1) % self.save_episode_frequency == 0:
+                    self.save()
+
         if tqdm_bar:
             remainder = episodes % tqdm_update_frequency
             if remainder > 0:
@@ -233,6 +293,9 @@ class Agent:
             progress_bar.close()
 
         env.close()
+
+        if self.grad_history and not save_grads:
+            self._sync_grad_history()
 
 
 def main():
@@ -281,6 +344,13 @@ def main():
         default=False,
         action="store_true",
         help="Wether to initialize a model from scratch or load the saved model weights"
+    )
+
+    parser.add_argument(
+        "--save-grads",
+        default=False,
+        action="store_true",
+        help="Whether to record average gradient magnitudes per episode"
     )
 
     parser.add_argument(
