@@ -130,7 +130,8 @@ class Agent:
 
     def load(
             self, 
-            save_name: str | None = None
+            save_name: str | None = None,
+            load_hyperparams: bool = True
         ):
         """Loads the hyperparameter_set name if no name is given."""
 
@@ -140,10 +141,10 @@ class Agent:
             raise FileNotFoundError(f"There is not save file at: {file_path}")
 
         save_dict = torch.load(file_path, map_location=device, weights_only=False) #weights_only=False since the checkpoint is constructed here
-        self.optimizer = torch.optim.Adam(self.policy_network.parameters(), lr=self.learning_rate_a)
 
-        if 'hyperparameter_name' in save_dict:
-            self._load_hyperparameters(save_dict['hyperparameter_name'])
+        self._load_hyperparameters(save_dict['hyperparameter_name'])
+
+        self.optimizer = torch.optim.Adam(self.policy_network.parameters(), lr=self.learning_rate_a)
         
         self.policy_network.load_state_dict(save_dict['policy_network'])
         self.target_network.load_state_dict(save_dict['target_network'])
@@ -385,7 +386,7 @@ def main():
     agent = Agent(preset_name)
 
     if scratch is False:
-        agent.load(save_name=model_weights)
+        agent.load(save_name=model_weights, load_hyperparams=False)
 
     agent.run(**run_kwargs)
 
