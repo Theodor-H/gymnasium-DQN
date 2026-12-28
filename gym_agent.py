@@ -17,11 +17,30 @@ save_path = Path("saved-agents")
 class Agent:
     def __init__(
             self, 
+            hyperparameter_yaml_path: str = "hyperparameters.yaml",
             hyperparameter_set: None | str = None, 
-            hyperparameter_yaml_path: str = "hyperparameters.yaml"
+            model_save_name: None | str = None
         ):
 
-        with open(Path(hyperparameter_yaml_path), 'r') as file:
+        self.hyperparameter_yaml_path = hyperparameter_yaml_path
+        self.loss_fn = torch.nn.SmoothL1Loss()
+
+        self.epsilon_history = []   # epsilon history per episode
+        self.reward_history = []    # reward history per episode
+        self.grad_history = []      # average gradient per episode
+
+        self.optimizer = None
+        self.replay_memory = None
+        self.step_counter = None
+
+        if model_save_name is None:
+            self._load_hyperparameters(hyperparameter_set)
+        else:
+            self.load(model_save_name)
+
+
+    def _load_hyperparameters(self, hyperparameter_set: None | str = None) -> None:
+        with open(Path(self.hyperparameter_yaml_path), 'r') as file:
             hyperparameter_sets = yaml.safe_load(file)
             
             if hyperparameter_set is None:
@@ -29,7 +48,9 @@ class Agent:
 
             hyperparameters = hyperparameter_sets[hyperparameter_set]
 
-        self.gym_env = hyperparameters['env_id']                                    # enviroment to start
+        self.hyperparameter_name = hyperparameter_set
+
+        self.gym_env = hyperparameters['env_id']                                    # environment to start
         self.replay_memory_size = hyperparameters['replay_memory_size']             # replay memory deque size
         self.mini_batch_size = hyperparameters['mini_batch_size']                   # learning mini batch size
         self.train_frequency = hyperparameters["train_frequency"]                   # steps per gradient updates
@@ -42,19 +63,7 @@ class Agent:
         self.discount_factor_g = hyperparameters['discount_factor_g']               # gamma
         self.save_episode_frequency = hyperparameters['save_episode_frequency']     # episodes between auto save
         self.network_hidden_dimension = hyperparameters["network_hidden_dimension"] # hidden layer dimension
-        self.network_layers = hyperparameters["network_layers"]                     # number of layers (inclucing inout and output)
-
-        self.hyperparameter_name = hyperparameter_set
-
-        self.loss_fn = torch.nn.SmoothL1Loss()
-
-        self.epsilon_history = []   # epsilon history per episode
-        self.reward_history = []    # reward history per episode
-        self.grad_history = []      # average gradient per episode
-
-        self.optimizer = None
-        self.replay_memory = None
-        self.step_counter = None
+        self.network_layers = hyperparameters["network_layers"]                     # number of layers (including input and output)
 
         temp_env = gym.make(self.gym_env)
         self.state_dim = temp_env.observation_space.shape[0]
@@ -66,7 +75,6 @@ class Agent:
             action_dim=action_dim,
             hidden_dim=self.network_hidden_dimension,
             num_layers=self.network_layers
-
         ).to(device)
 
         self.target_network = DQN(
@@ -112,7 +120,8 @@ class Agent:
                      'epsilon_history': self.epsilon_history,
                      'step_counter': self.step_counter,
                      'reward_history': self.reward_history,
-                     'grad_history': self.grad_history}
+                     'grad_history': self.grad_history,
+                     'hyperparameter_name': self.hyperparameter_name}
 
         torch.save(save_dict, file_path)
 
@@ -132,6 +141,9 @@ class Agent:
 
         save_dict = torch.load(file_path, map_location=device, weights_only=False) #weights_only=False since the checkpoint is constructed here
         self.optimizer = torch.optim.Adam(self.policy_network.parameters(), lr=self.learning_rate_a)
+
+        if 'hyperparameter_name' in save_dict:
+            self._load_hyperparameters(save_dict['hyperparameter_name'])
         
         self.policy_network.load_state_dict(save_dict['policy_network'])
         self.target_network.load_state_dict(save_dict['target_network'])
