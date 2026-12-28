@@ -185,7 +185,7 @@ class Agent:
             return avg_grad
 
 
-    def run(
+    def run( # separate episode reward list and append the entirety in the end if train
             self, 
             train: bool = True, 
             render: bool = True, 
@@ -194,10 +194,12 @@ class Agent:
             tqdm_bar: bool = True,
             tqdm_update_frequency: int = 250,
             save_grads: bool = False
-        ):
+        ) -> list:
         """Runs the model, either for training or for oservation."""
         
         env = gym.make(self.gym_env, render_mode='human' if render else None)
+
+        episode_rewards = []
 
         if tqdm_bar:
             progress_bar = tqdm(total=episodes, desc="Training" if train else "Evaluating")
@@ -221,9 +223,6 @@ class Agent:
             state, _ = env.reset()
 
             episode_reward = 0
-
-            #if (episode + 1) % self.save_episode_frequency == 0 and episode > 0 and auto_save is True and train is True:
-            #    self.save()
 
             if tqdm_bar and (episode + 1) % tqdm_update_frequency == 0 and episode > 0:
                 progress_bar.update(tqdm_update_frequency)
@@ -274,11 +273,13 @@ class Agent:
 
                 if terminated or truncated:
                     break
+
+            episode_rewards.append(episode_reward)
             
             if train:
                 epsilon = np.maximum(np.multiply(epsilon, self.epsilon_decay), self.epsilon_min)
                 self.epsilon_history.append(epsilon)
-                self.reward_history.append(episode_reward)
+                self.reward_history.extend(episode_rewards)
 
                 if save_grads:
                     self.grad_history.append(avg_ep_grad / optim_ep_steps if optim_ep_steps > 0 else float('nan'))
@@ -296,6 +297,8 @@ class Agent:
 
         if self.grad_history and not save_grads:
             self._sync_grad_history()
+
+        return episode_rewards
 
 
 def main():
