@@ -1,5 +1,6 @@
 import pandas as pd
 from pathlib import Path
+from tqdm import tqdm
 from gym_agent import Agent
 
 save_path = Path("saved-agents")
@@ -31,7 +32,7 @@ def benchmark(
         saved_models = [p.stem for p in save_path.glob("*.pt")]
         results = []
 
-        for model in saved_models:
+        for model in tqdm(saved_models, desc="Benchmarking models"):
             agent.load(model)
 
             rewards = agent.run(episodes=episodes, render=False, tqdm_bar=False)
